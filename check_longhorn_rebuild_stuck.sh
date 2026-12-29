@@ -13,7 +13,8 @@ fi
 NOW=$(date +%s)
 STUCK_WARN=0
 STUCK_CRIT=0
-STUCK_VOL_LIST=""
+STUCK_WARN_LIST=""
+STUCK_CRIT_LIST=""
 
 # Use jq to extract WO replicas and their transition times
 # Output format: vol_name transition_time
@@ -36,22 +37,31 @@ while read -r vol trans_time; do
     
     if [ "$AGE" -ge "$CRIT_SEC" ]; then
         STUCK_CRIT=$((STUCK_CRIT + 1))
-        STUCK_VOL_LIST="$STUCK_VOL_LIST $vol($((AGE/3600))h!)"
+        STUCK_CRIT_LIST="$STUCK_CRIT_LIST $vol($((AGE/3600))h!)"
     elif [ "$AGE" -ge "$WARN_SEC" ]; then
         STUCK_WARN=$((STUCK_WARN + 1))
-        STUCK_VOL_LIST="$STUCK_VOL_LIST $vol($((AGE/3600))h)"
+        STUCK_WARN_LIST="$STUCK_WARN_LIST $vol($((AGE/3600))h)"
     fi
 done <<< "$STUCK_DATA"
 
 PERFDATA="stuck_warn=$STUCK_WARN;stuck_crit=$STUCK_CRIT"
 
+# The warning and critical lists must stay separate: putting a >1h volume
+# into the >4h CRITICAL line made the check output contradict its own count.
 if [ "$STUCK_CRIT" -gt 0 ]; then
-    echo "CRITICAL: $STUCK_CRIT replicas stuck in rebuild for >4h:$STUCK_VOL_LIST | $PERFDATA"
+    if [ "$STUCK_CRIT" -eq 1 ]; then CRIT_NOUN="replica"; else CRIT_NOUN="replicas"; fi
+    MSG="CRITICAL: $STUCK_CRIT $CRIT_NOUN rebuilding for >4h:$STUCK_CRIT_LIST"
+    if [ "$STUCK_WARN" -gt 0 ]; then
+        if [ "$STUCK_WARN" -eq 1 ]; then WARN_NOUN="replica"; else WARN_NOUN="replicas"; fi
+        MSG="$MSG; also $STUCK_WARN $WARN_NOUN rebuilding for >1h:$STUCK_WARN_LIST"
+    fi
+    echo "$MSG | $PERFDATA"
     exit 2
 fi
 
 if [ "$STUCK_WARN" -gt 0 ]; then
-    echo "WARNING: $STUCK_WARN replicas stuck in rebuild for >1h:$STUCK_VOL_LIST | $PERFDATA"
+    if [ "$STUCK_WARN" -eq 1 ]; then WARN_NOUN="replica"; else WARN_NOUN="replicas"; fi
+    echo "WARNING: $STUCK_WARN $WARN_NOUN rebuilding for >1h:$STUCK_WARN_LIST | $PERFDATA"
     exit 1
 fi
 
