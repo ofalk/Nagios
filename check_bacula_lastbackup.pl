@@ -69,7 +69,7 @@ else {
 
 # restrict client names to a-z,A-Z,0-9,".","_","-" to avoid execution of shell commands
 if (!($client=~m/^[a-zA-Z0-9\.\-_]+$/i)) {
-  nsexit ("INVALID CLIENT NAME","ERROR");
+  nsexit ("INVALID CLIENT NAME","UNKNOWN");
 }
 
 open (JOBLIST,"echo 'list jobname=$client' | $bconsoleCommand |");
@@ -84,25 +84,12 @@ while(<JOBLIST>) {
 
   if ( $_jobStatus ne 'T' and $_jobStatus ne 'R') {
     next; # only jobs which terminated correctly
-  } else {
-    $jobStatus = $_jobStatus;
   }
   if ( $_client ne $client ) {
     next; # only jobs for this client
   }
   if (!( $level eq "*" || $_level eq $level )) {
     next; # only jobs for the required level (or any if $level="*")
-  }
-  if($level eq '*') {
-    if($_level eq 'I') {
-      $levelName = 'INCREMENTAL backup';
-    } elsif($_level eq 'F') {
-      $levelName = 'FULL backup';
-    } elsif($_level eq 'D') {
-      $levelName = 'DIFFERENTIAL backup';
-    } else {
-      $levelName = 'backup';
-    }
   }
 
   my ($_y,$_m,$_d,$_H,$_M,$_S);
@@ -116,11 +103,21 @@ while(<JOBLIST>) {
   my $_startTimeAsUnixtime=timelocal($_S, $_M, $_H, $_d, $_m-1, $_y);
   my $backupAgeInSeconds=time()-$_startTimeAsUnixtime;
 
-  $backupAgeInSeconds = 1 if $backupAgeInSeconds<0;
+  $backupAgeInSeconds = 0 if $backupAgeInSeconds<0;
 
-  if ($backupAgeInSeconds>0) {
-    if ($latestBackupAge < 0 || $latestBackupAge > $backupAgeInSeconds) {
-      $latestBackupAge=$backupAgeInSeconds;
+  if ($latestBackupAge < 0 || $latestBackupAge >= $backupAgeInSeconds) {
+    $latestBackupAge=$backupAgeInSeconds;
+    $jobStatus=$_jobStatus;
+    if($level eq '*') {
+      if($_level eq 'I') {
+        $levelName = 'INCREMENTAL backup';
+      } elsif($_level eq 'F') {
+        $levelName = 'FULL backup';
+      } elsif($_level eq 'D') {
+        $levelName = 'DIFFERENTIAL backup';
+      } else {
+        $levelName = 'backup';
+      }
     }
   }
 }
